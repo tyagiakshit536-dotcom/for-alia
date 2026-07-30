@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A beautiful heart animation - I love you Alia">
+    <title>💖 For Alia 💖</title>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;700&family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0f;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        canvas#heartCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        canvas#particleCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 0;
+        }
+
+        .message-overlay {
+            position: fixed;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            text-align: center;
+            opacity: 0;
+            animation: fadeInUp 2s ease 4s forwards;
+        }
+
+        .message-overlay h1 {
+            font-family: 'Dancing Script', cursive;
+            font-size: clamp(2rem, 5vw, 4rem);
+            background: linear-gradient(135deg, #ff6b9d, #ffb6c1, #ff3c78, #ff85a2);
+            background-size: 300% 300%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: shimmer 3s ease infinite;
+            text-shadow: none;
+            filter: drop-shadow(0 0 30px rgba(255, 107, 157, 0.4));
+        }
+
+        .message-overlay p {
+            font-family: 'Outfit', sans-serif;
+            font-size: clamp(0.8rem, 2vw, 1.1rem);
+            color: rgba(255, 182, 193, 0.5);
+            margin-top: 8px;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            font-weight: 300;
+        }
+
+        @keyframes shimmer {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        .glow-ring {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -55%);
+            width: 500px;
+            height: 500px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255, 60, 120, 0.06) 0%, transparent 70%);
+            z-index: 0;
+            animation: pulseGlow 4s ease-in-out infinite;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { transform: translate(-50%, -55%) scale(1); opacity: 0.6; }
+            50% { transform: translate(-50%, -55%) scale(1.15); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="glow-ring"></div>
+    <canvas id="particleCanvas"></canvas>
+    <canvas id="heartCanvas"></canvas>
+    <div class="message-overlay">
+        <h1>I Love You, Alia 💕</h1>
+        <p>Forever & Always</p>
+    </div>
+
+    <script>
+        // ─── Configuration ───────────────────────────────────────
+        const CONFIG = {
+            heartColor: '#ffb6c1',
+            textContent: 'I love you Alia',
+            textFont: 'bold 7px Arial',
+            scales: [11, 12, 13, 14, 15, 16],
+            pointsPerRing: 120,
+            animationDelay: 15,       // ms between each text placement
+            particleCount: 80,
+            glowColor: 'rgba(255, 107, 157, ',
+        };
+
+        // ─── Heart Canvas Setup ──────────────────────────────────
+        const heartCanvas = document.getElementById('heartCanvas');
+        const heartCtx = heartCanvas.getContext('2d');
+
+        const particleCanvas = document.getElementById('particleCanvas');
+        const particleCtx = particleCanvas.getContext('2d');
+
+        let W, H, centerX, centerY;
+
+        function resize() {
+            W = window.innerWidth;
+            H = window.innerHeight;
+            heartCanvas.width = W;
+            heartCanvas.height = H;
+            particleCanvas.width = W;
+            particleCanvas.height = H;
+            centerX = W / 2;
+            centerY = H / 2 - 30;
+        }
+        resize();
+        window.addEventListener('resize', () => {
+            resize();
+            // Redraw will happen on next animation frame
+        });
+
+        // ─── Heart Parametric Equation ───────────────────────────
+        function heartX(angle, scale) {
+            return 16 * Math.pow(Math.sin(angle), 3) * scale;
+        }
+
+        function heartY(angle, scale) {
+            return -(13 * Math.cos(angle) 
+                    - 5 * Math.cos(2 * angle) 
+                    - 2 * Math.cos(3 * angle) 
+                    - Math.cos(4 * angle)) * scale;
+        }
+
+        // ─── Build all text points ───────────────────────────────
+        const allPoints = [];
+        for (const scale of CONFIG.scales) {
+            for (let i = 0; i < CONFIG.pointsPerRing; i++) {
+                const angle = i * (Math.PI * 2) / CONFIG.pointsPerRing;
+                allPoints.push({
+                    x: heartX(angle, scale),
+                    y: heartY(angle, scale),
+                    scale: scale,
+                    delay: allPoints.length * CONFIG.animationDelay,
+                });
+            }
+        }
+
+        // ─── Animate Heart Drawing ───────────────────────────────
+        let drawnCount = 0;
+        let startTime = null;
+
+        function drawHeart(timestamp) {
+            if (!startTime) startTime = timestamp;
+            const elapsed = timestamp - startTime;
+
+            // Determine how many points to draw
+            const targetCount = Math.min(
+                allPoints.length,
+                Math.floor(elapsed / CONFIG.animationDelay)
+            );
+
+            // Draw new points
+            while (drawnCount < targetCount) {
+                const p = allPoints[drawnCount];
+                const progress = drawnCount / allPoints.length;
+
+                // Color shifts slightly across rings
+                const hue = 340 + (p.scale - 11) * 4;
+                const saturation = 80 + (p.scale - 11) * 3;
+                const lightness = 75 + (p.scale - 11) * 2;
+
+                heartCtx.save();
+                heartCtx.font = CONFIG.textFont;
+                heartCtx.textAlign = 'center';
+                heartCtx.textBaseline = 'middle';
+                heartCtx.fillStyle = `hsla(${hue}, ${saturation}%, ${lightness}%, ${0.6 + progress * 0.4})`;
+                
+                // Subtle glow
+                heartCtx.shadowColor = CONFIG.glowColor + '0.3)';
+                heartCtx.shadowBlur = 8;
+
+                heartCtx.fillText(
+                    CONFIG.textContent,
+                    centerX + p.x,
+                    centerY + p.y
+                );
+                heartCtx.restore();
+
+                drawnCount++;
+            }
+
+            if (drawnCount < allPoints.length) {
+                requestAnimationFrame(drawHeart);
+            } else {
+                // Heart complete — start pulsing
+                startPulse();
+            }
+        }
+
+        // ─── Pulse Animation After Drawing ───────────────────────
+        let pulsePhase = 0;
+
+        function startPulse() {
+            function pulse() {
+                pulsePhase += 0.02;
+                const scale = 1 + Math.sin(pulsePhase) * 0.015;
+
+                heartCtx.clearRect(0, 0, W, H);
+
+                heartCtx.save();
+                heartCtx.translate(centerX, centerY);
+                heartCtx.scale(scale, scale);
+                heartCtx.translate(-centerX, -centerY);
+
+                for (let i = 0; i < allPoints.length; i++) {
+                    const p = allPoints[i];
+                    const progress = i / allPoints.length;
+                    const hue = 340 + (p.scale - 11) * 4;
+                    const saturation = 80 + (p.scale - 11) * 3;
+                    const lightness = 75 + (p.scale - 11) * 2;
+
+                    heartCtx.font = CONFIG.textFont;
+                    heartCtx.textAlign = 'center';
+                    heartCtx.textBaseline = 'middle';
+                    heartCtx.fillStyle = `hsla(${hue}, ${saturation}%, ${lightness}%, ${0.6 + progress * 0.4})`;
+                    heartCtx.shadowColor = CONFIG.glowColor + '0.3)';
+                    heartCtx.shadowBlur = 8 + Math.sin(pulsePhase + i * 0.01) * 4;
+
+                    heartCtx.fillText(
+                        CONFIG.textContent,
+                        centerX + p.x,
+                        centerY + p.y
+                    );
+                }
+
+                heartCtx.restore();
+                requestAnimationFrame(pulse);
+            }
+            pulse();
+        }
+
+        // ─── Floating Particles ──────────────────────────────────
+        class Particle {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.x = Math.random() * W;
+                this.y = Math.random() * H;
+                this.size = Math.random() * 3 + 1;
+                this.speedX = (Math.random() - 0.5) * 0.5;
+                this.speedY = -Math.random() * 0.8 - 0.2;
+                this.opacity = Math.random() * 0.5 + 0.1;
+                this.hue = 340 + Math.random() * 30;
+                this.life = 0;
+                this.maxLife = Math.random() * 300 + 200;
+            }
+
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.life++;
+
+                // Fade in and out
+                const lifeRatio = this.life / this.maxLife;
+                if (lifeRatio < 0.1) {
+                    this.currentOpacity = this.opacity * (lifeRatio / 0.1);
+                } else if (lifeRatio > 0.8) {
+                    this.currentOpacity = this.opacity * (1 - (lifeRatio - 0.8) / 0.2);
+                } else {
+                    this.currentOpacity = this.opacity;
+                }
+
+                if (this.life >= this.maxLife || this.y < -10 || this.x < -10 || this.x > W + 10) {
+                    this.reset();
+                    this.y = H + 10;
+                }
+            }
+
+            draw(ctx) {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = `hsla(${this.hue}, 80%, 75%, ${this.currentOpacity})`;
+                ctx.shadowColor = `hsla(${this.hue}, 80%, 75%, ${this.currentOpacity * 0.5})`;
+                ctx.shadowBlur = 15;
+                ctx.fill();
+            }
+        }
+
+        // ─── Floating Mini Hearts ────────────────────────────────
+        class FloatingHeart {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.x = Math.random() * W;
+                this.y = H + 20;
+                this.size = Math.random() * 12 + 8;
+                this.speedY = -Math.random() * 1.2 - 0.4;
+                this.speedX = (Math.random() - 0.5) * 0.8;
+                this.wobble = Math.random() * Math.PI * 2;
+                this.wobbleSpeed = Math.random() * 0.03 + 0.01;
+                this.opacity = Math.random() * 0.3 + 0.1;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotSpeed = (Math.random() - 0.5) * 0.02;
+            }
+
+            update() {
+                this.y += this.speedY;
+                this.wobble += this.wobbleSpeed;
+                this.x += Math.sin(this.wobble) * 0.5 + this.speedX;
+                this.rotation += this.rotSpeed;
+
+                if (this.y < -30) {
+                    this.reset();
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.scale(this.size / 20, this.size / 20);
+                ctx.globalAlpha = this.opacity;
+
+                // Draw heart shape
+                ctx.beginPath();
+                ctx.moveTo(0, -5);
+                ctx.bezierCurveTo(-10, -15, -20, -5, 0, 10);
+                ctx.moveTo(0, -5);
+                ctx.bezierCurveTo(10, -15, 20, -5, 0, 10);
+                ctx.fillStyle = `hsla(${340 + Math.random() * 20}, 80%, 70%, 1)`;
+                ctx.shadowColor = 'rgba(255, 107, 157, 0.4)';
+                ctx.shadowBlur = 10;
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        // ─── Initialize Particles ────────────────────────────────
+        const particles = [];
+        for (let i = 0; i < CONFIG.particleCount; i++) {
+            particles.push(new Particle());
+        }
+
+        const floatingHearts = [];
+        for (let i = 0; i < 15; i++) {
+            const h = new FloatingHeart();
+            h.y = Math.random() * H; // spread initially
+            floatingHearts.push(h);
+        }
+
+        function animateParticles() {
+            particleCtx.clearRect(0, 0, W, H);
+
+            for (const p of particles) {
+                p.update();
+                p.draw(particleCtx);
+            }
+
+            for (const h of floatingHearts) {
+                h.update();
+                h.draw(particleCtx);
+            }
+
+            requestAnimationFrame(animateParticles);
+        }
+
+        // ─── Start Everything ────────────────────────────────────
+        requestAnimationFrame(drawHeart);
+        requestAnimationFrame(animateParticles);
+    </script>
+</body>
+</html>
